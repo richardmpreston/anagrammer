@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anagram Solver</title>
+<style>
+  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#d8d8d8; --accent:#0a63d6; --panel:#f6f6f6; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#15161a; --fg:#e9e9ea; --mut:#9a9aa0; --line:#33343b; --accent:#5c9dff; --panel:#1e1f25; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:1rem; padding-bottom:3rem; background:var(--bg); color:var(--fg);
+         font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+         max-width:44rem; margin-inline:auto; }
+  h1 { font-size:1.35rem; margin:0 0 1rem; }
+  label { display:block; font-size:.85rem; color:var(--mut); margin-bottom:.2rem; }
+  input, select, button { font:inherit; color:var(--fg); background:var(--bg);
+         border:1px solid var(--line); border-radius:.5rem; padding:.55rem .6rem; }
+  input { width:100%; }
+  input[type=text] { font-variant-ligatures:none; }
+  .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:.85rem; }
+  .row > div { flex:1 1 8rem; min-width:0; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
+  button.go { background:var(--accent); color:#fff; border-color:transparent; font-weight:600;
+              padding:.6rem 1.4rem; cursor:pointer; }
+  button.go:disabled { opacity:.55; cursor:default; }
+  .hint { font-size:.8rem; color:var(--mut); margin:.25rem 0 0; }
+  #status { margin:1rem 0 .5rem; font-size:.9rem; color:var(--mut); min-height:1.4em; }
+  #out { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9rem;
+         white-space:pre-wrap; word-break:break-word; background:var(--panel);
+         border:1px solid var(--line); border-radius:.5rem; padding:.75rem; }
+  #out:empty { display:none; }
+  .warn { color:#c2410c; font-weight:600; }
+  @media (prefers-color-scheme: dark) { .warn { color:#fb923c; } }
+</style>
+</head>
+<body>
+
+<h1>Anagram Solver</h1>
+
+<form id="f">
+  <div class="row">
+    <div style="flex:1 1 100%">
+      <label for="phrase">Word or phrase to solve</label>
+      <input id="phrase" type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
+             spellcheck="false" enterkeyhint="go">
+    </div>
+  </div>
+
+  <div class="row">
+    <div style="flex:1 1 100%">
+      <label for="pattern">Checking letters (optional)</label>
+      <input id="pattern" type="text" class="mono" autocomplete="off" autocapitalize="off"
+             autocorrect="off" spellcheck="false" placeholder="_y_e___c_s_">
+      <p class="hint">Letters you already know. Any non-letter (dot, dash, space) means unknown.
+         Length must match the answer.</p>
+    </div>
+  </div>
+
+  <div class="row">
+    <div>
+      <label for="maxWords">Max words</label>
+      <select id="maxWords">
+        <option>1</option><option selected>2</option><option>3</option><option>4</option>
+      </select>
+    </div>
+    <div>
+      <label for="sort">Sort</label>
+      <select id="sort">
+        <option value="az">A–Z</option>
+        <option value="za">Z–A</option>
+        <option value="long">Longest word first</option>
+      </select>
+    </div>
+    <div>
+      <label for="limit">Time limit</label>
+      <select id="limit">
+        <option value="6">6 s</option>
+        <option value="12" selected>12 s</option>
+        <option value="30">30 s</option>
+      </select>
+    </div>
+  </div>
+
+  <button class="go" id="go" type="submit" disabled>Loading dictionary…</button>
+</form>
+
+<div id="status"></div>
+<div id="out"></div>
+
+<p class="hint" style="margin-top:1.5rem">
+  Word list built from <a href="https://wordlist.aspell.net">SCOWL/ESDB</a> size 80,
+  British and American spellings merged, © 2000–2026 Kevin Atkinson
+  (<a href="COPYING.words.txt">licence</a>).
+</p>
+
+<script id="worker-src" type="text/plain">
+// ---- engine (runs in a Worker so the page stays responsive) ----
+// ponytail: 1996 needed a crunched letter-trie to fit in 1MB. We have gigabytes,
+// so a prefilter to words that fit inside the phrase prunes just as hard for far
+// less code. Upgrade to a trie only if a bigger dictionary makes the scan hurt.
+const A = 97;
+let dict = null;
+
+function counts(s) {
+  const c = new Uint8Array(26);
+  let n = 0;
+  for (let i = 0; i < s.length; i++) {
+    const k = (s.charCodeAt(i) | 32) - A;
+    if (k >= 0 && k < 26) { c[k]++; n++; }
+  }
+  return { c, n };
+}
+
+function build(text) {
+  const words = [];
+  for (const raw of text.split('\n')) {
+    const w = raw.trim();
+    if (w.length >= 2) words.push(w);
+  }
+  const vecs = new Uint8Array(words.length * 26);
+  const lens = new Uint8Array(words.length);
+  for (let i = 0; i < words.length; i++) {
+    const { c, n } = counts(words[i]);
+    vecs.set(c, i * 26);
+    lens[i] = n;
+  }
+  return { words, vecs, lens };
+}
+
+function solve(phrase, { maxWords, pattern, msLimit, max }) {
+  const { c: need, n: total } = counts(phrase);
+  const { words, vecs, lens } = dict;
+  const deadline = Date.now() + msLimit;
+  if (!total) return { solutions: [], timedOut: false, capped: false, candidates: 0 };
+
+  // pattern -> fixed positions in the joined (spaces removed) solution
+  const pat = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i].toLowerCase();
+    if (ch >= 'a' && ch <= 'z') pat.push([i, ch]);
+  }
+  const patLen = pattern.length;
+  if (patLen && patLen !== total) {
+    return { solutions: [], timedOut: false, capped: false, candidates: 0, patMismatch: total };
+  }
+
+  // 1. keep only words whose letters fit inside the phrase
+  const cand = [];
+  for (let i = 0; i < words.length; i++) {
+    if (lens[i] > total) continue;
+    const o = i * 26;
+    let ok = true;
+    for (let k = 0; k < 26; k++) if (vecs[o + k] > need[k]) { ok = false; break; }
+    if (ok) cand.push(i);
+  }
+  cand.sort((a, b) => lens[b] - lens[a]); // longest first: fails fast, good answers early
+
+  const out = [];
+  const stack = [];
+  const rem = Uint8Array.from(need);
+  let left = total, timedOut = false, capped = false, nodes = 0;
+
+  function ok(sol) {
+    if (!pat.length) return true;
+    const bare = sol.replace(/ /g, '');
+    for (let j = 0; j < pat.length; j++) if (bare[pat[j][0]] !== pat[j][1]) return false;
+    return true;
+  }
+
+  function recurse(start, depth) {
+    if ((++nodes & 1023) === 0 && Date.now() > deadline) { timedOut = true; return true; }
+    if (left === 0) {
+      const sol = stack.join(' ');
+      if (ok(sol)) out.push(sol);
+      if (out.length >= max) { capped = true; return true; }
+      return false;
+    }
+    if (depth === maxWords) return false;
+
+    const budget = maxWords - depth;
+    for (let ci = start; ci < cand.length; ci++) {
+      const i = cand[ci], len = lens[i];
+      if (len > left) continue;
+      if (len * budget < left) break; // sorted desc: nothing later can cover what's left
+      const o = i * 26;
+      let fits = true;
+      for (let k = 0; k < 26; k++) if (vecs[o + k] > rem[k]) { fits = false; break; }
+      if (!fits) continue;
+
+      for (let k = 0; k < 26; k++) rem[k] -= vecs[o + k];
+      left -= len;
+      stack.push(words[i]);
+      const stop = recurse(ci, depth + 1); // ci, not ci+1: words may repeat, but never permute
+      stack.pop();
+      left += len;
+      for (let k = 0; k < 26; k++) rem[k] += vecs[o + k];
+      if (stop) return true;
+    }
+    return false;
+  }
+
+  recurse(0, 0);
+  return { solutions: out, timedOut, capped, candidates: cand.length };
+}
+
+onmessage = async (e) => {
+  if (e.data.type === 'load') {
+    try {
+      const res = await fetch(e.data.url); // absolute: a blob: worker can't resolve relative URLs
+      if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+      dict = build(await res.text());
+      postMessage({ type: 'ready', words: dict.words.length });
+    } catch (err) {
+      postMessage({ type: 'failed', error: String(err.message || err) });
+    }
+    return;
+  }
+  const t = Date.now();
+  const r = solve(e.data.phrase, e.data.opts);
+  postMessage({ type: 'result', ...r, ms: Date.now() - t });
+};
+</script>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const worker = new Worker(URL.createObjectURL(
+  new Blob([$('worker-src').textContent], { type: 'text/javascript' })));
+
+worker.postMessage({ type: 'load', url: new URL('words.txt', location.href).href });
+
+let timer = null, started = 0;
+
+worker.onerror = (e) => fail(e.message || 'worker failed to start');
+const fail = (msg) => {
+  clearInterval(timer);
+  $('go').textContent = 'Solve';
+  $('status').innerHTML = `<span class="warn">${msg}</span>`;
+};
+
+worker.onmessage = ({ data }) => {
+  if (data.type === 'failed') { fail(`Could not load words.txt — ${data.error}`); return; }
+  if (data.type === 'ready') {
+    $('go').disabled = false;
+    $('go').textContent = 'Solve';
+    $('status').textContent = `${data.words.toLocaleString()} words loaded.`;
+    return;
+  }
+
+  clearInterval(timer);
+  $('go').disabled = false;
+  $('go').textContent = 'Solve';
+
+  if (data.patMismatch !== undefined) {
+    $('status').innerHTML = `<span class="warn">Checking letters must be ${data.patMismatch} characters long.</span>`;
+    $('out').textContent = '';
+    return;
+  }
+
+  const sols = sortSolutions(data.solutions, $('sort').value);
+  const secs = (data.ms / 1000).toFixed(2);
+  let msg = `${sols.length.toLocaleString()} solution${sols.length === 1 ? '' : 's'} in ${secs}s`;
+  if (data.capped) msg += ` — <span class="warn">stopped at the ${sols.length.toLocaleString()} limit</span>`;
+  if (data.timedOut) msg += ` — <span class="warn">time limit exceeded</span>`;
+  $('status').innerHTML = msg;
+  $('out').textContent = sols.join('\n');
+};
+
+function sortSolutions(sols, mode) {
+  if (mode === 'az') return sols.sort();
+  if (mode === 'za') return sols.sort().reverse();
+  return sols.sort((a, b) => {
+    const la = Math.max(...a.split(' ').map(w => w.length));
+    const lb = Math.max(...b.split(' ').map(w => w.length));
+    return lb - la || a.localeCompare(b);
+  });
+}
+
+$('f').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const phrase = $('phrase').value;
+  if (!phrase.replace(/[^a-z]/gi, '')) return;
+
+  $('go').disabled = true;
+  $('out').textContent = '';
+  started = Date.now();
+  timer = setInterval(() => {
+    $('status').textContent = `Solving… ${((Date.now() - started) / 1000).toFixed(1)}s`;
+  }, 100);
+  $('status').textContent = 'Solving…';
+
+  worker.postMessage({
+    type: 'solve',
+    phrase,
+    opts: {
+      maxWords: +$('maxWords').value,
+      pattern: $('pattern').value.trim(),
+      msLimit: +$('limit').value * 1000,
+      max: 5000,
+    },
+  });
+});
+</script>
+</body>
+</html>
