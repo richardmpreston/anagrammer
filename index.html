@@ -7,13 +7,19 @@
 <link rel="apple-touch-icon" href="icon.png">
 <link rel="icon" href="icon.png">
 <meta name="apple-mobile-web-app-title" content="Anagram">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#d8d8d8; --accent:#0a63d6; --panel:#f6f6f6; }
   @media (prefers-color-scheme: dark) {
     :root { --bg:#15161a; --fg:#e9e9ea; --mut:#9a9aa0; --line:#33343b; --accent:#5c9dff; --panel:#1e1f25; }
   }
   * { box-sizing: border-box; }
-  body { margin:0; padding:1rem; padding-bottom:3rem; background:var(--bg); color:var(--fg);
+  /* insets matter in standalone mode, where the page runs under the status bar */
+  body { margin:0; background:var(--bg); color:var(--fg);
+         padding:max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+                 3rem max(1rem, env(safe-area-inset-left));
          font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
          max-width:44rem; margin-inline:auto; }
   h1 { font-size:1.35rem; margin:0 0 1rem; }
@@ -25,6 +31,14 @@
   .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:.85rem; }
   .row > div { flex:1 1 8rem; min-width:0; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
+  .clearable { position:relative; }
+  .clearable input { padding-right:2.5rem; }
+  .clear { position:absolute; right:.3rem; top:50%; transform:translateY(-50%);
+           display:flex; align-items:center; justify-content:center;
+           width:2rem; height:2rem; padding:0; border:0; border-radius:50%;
+           background:none; color:var(--mut); cursor:pointer; }
+  .clear:hover { color:var(--fg); }
+  .clear[hidden] { display:none; }
   button.go { background:var(--accent); color:#fff; border-color:transparent; font-weight:600;
               padding:.6rem 1.4rem; cursor:pointer; }
   button.go:disabled { opacity:.55; cursor:default; }
@@ -46,8 +60,14 @@
   <div class="row">
     <div style="flex:1 1 100%">
       <label for="phrase">Word or phrase to solve</label>
-      <input id="phrase" type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
-             spellcheck="false" enterkeyhint="go">
+      <div class="clearable">
+        <input id="phrase" type="text" autocomplete="off" autocapitalize="off" autocorrect="off"
+               spellcheck="false" enterkeyhint="go">
+        <button type="button" class="clear" id="clear" aria-label="Clear" hidden>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2.5" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -65,7 +85,7 @@
     <div>
       <label for="maxWords">Max words</label>
       <select id="maxWords">
-        <option>1</option><option selected>2</option><option>3</option><option>4</option>
+        <option selected>1</option><option>2</option><option>3</option><option>4</option>
       </select>
     </div>
     <div>
@@ -279,6 +299,15 @@ function sortSolutions(sols, mode) {
     return lb - la || a.localeCompare(b);
   });
 }
+
+const toggleClear = () => { $('clear').hidden = !$('phrase').value; };
+$('phrase').addEventListener('input', toggleClear);
+$('clear').addEventListener('click', () => {
+  $('phrase').value = '';
+  toggleClear();
+  $('phrase').focus(); // the point of the button: ready to type again
+});
+toggleClear();
 
 $('f').addEventListener('submit', (e) => {
   e.preventDefault();
