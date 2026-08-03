@@ -316,6 +316,7 @@ $('f').addEventListener('submit', (e) => {
   e.preventDefault();
   const phrase = $('phrase').value;
   if (!phrase.replace(/[^a-z]/gi, '')) return;
+  document.activeElement.blur(); // iOS keeps the keyboard up otherwise, hiding the answers
 
   $('go').disabled = true;
   $('out').textContent = '';
