@@ -300,10 +300,13 @@ function sortSolutions(sols, mode) {
   });
 }
 
-const toggleClear = () => { $('clear').hidden = !$('phrase').value; };
+// one button clears both fields; visible whenever either has something in it
+const toggleClear = () => { $('clear').hidden = !($('phrase').value || $('pattern').value); };
 $('phrase').addEventListener('input', toggleClear);
+$('pattern').addEventListener('input', toggleClear);
 $('clear').addEventListener('click', () => {
   $('phrase').value = '';
+  $('pattern').value = '';
   toggleClear();
   $('phrase').focus(); // the point of the button: ready to type again
 });
