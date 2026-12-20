@@ -11,9 +11,13 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
-  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#d8d8d8; --accent:#0a63d6; --panel:#f6f6f6; }
+  :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#d8d8d8;
+          --accent:#0a63d6; --on-accent:#fff; --panel:#f6f6f6; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#15161a; --fg:#e9e9ea; --mut:#9a9aa0; --line:#33343b; --accent:#5c9dff; --panel:#1e1f25; }
+    /* the dark accent is light, so it takes dark text: white on it is 2.7:1,
+       under the 4.5:1 WCAG AA floor. #10233f on #5c9dff is 5.8:1. */
+    :root { --bg:#15161a; --fg:#e9e9ea; --mut:#9a9aa0; --line:#33343b;
+            --accent:#5c9dff; --on-accent:#10233f; --panel:#1e1f25; }
   }
   * { box-sizing: border-box; }
   /* insets matter in standalone mode, where the page runs under the status bar */
@@ -56,7 +60,7 @@
            background:none; color:var(--mut); cursor:pointer; }
   .clear:hover { color:var(--fg); }
   .clear[hidden] { display:none; }
-  button.go { background:var(--accent); color:#fff; border-color:transparent; font-weight:600;
+  button.go { background:var(--accent); color:var(--on-accent); border-color:transparent; font-weight:600;
               padding:.6rem 1.4rem; cursor:pointer; }
   button.go:disabled { opacity:.55; cursor:default; }
   .hint { font-size:.8rem; color:var(--mut); margin:.25rem 0 0; }
@@ -141,7 +145,7 @@
   <button type="button" class="go" id="settingsDone">Done</button>
 </dialog>
 
-<div id="status"></div>
+<div id="status" aria-live="polite" aria-atomic="true"></div>
 <div id="out"></div>
 <button type="button" id="more" class="more" hidden></button>
 
@@ -291,6 +295,7 @@ let timer = null, started = 0;
 worker.onerror = (e) => fail(e.message || 'worker failed to start');
 const fail = (msg) => {
   clearInterval(timer);
+  $('status').setAttribute('aria-busy', 'false');
   $('go').textContent = 'Solve';
   $('status').innerHTML = `<span class="warn">${msg}</span>`;
 };
@@ -305,6 +310,7 @@ worker.onmessage = ({ data }) => {
   }
 
   clearInterval(timer);
+  $('status').setAttribute('aria-busy', 'false'); // the result is worth announcing
   $('go').disabled = false;
   $('go').textContent = 'Solve';
 
@@ -395,6 +401,9 @@ $('f').addEventListener('submit', (e) => {
   document.activeElement.blur(); // iOS keeps the keyboard up otherwise, hiding the answers
 
   $('go').disabled = true;
+  // the "Solving… 1.2s" ticker fires 10x a second; announcing each tick would
+  // bury the answer under chatter. aria-busy holds it until the result lands.
+  $('status').setAttribute('aria-busy', 'true');
   clearResults();
   started = Date.now();
   timer = setInterval(() => {
