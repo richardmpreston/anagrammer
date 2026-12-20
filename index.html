@@ -22,7 +22,18 @@
                  3rem max(1rem, env(safe-area-inset-left));
          font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
          max-width:44rem; margin-inline:auto; }
-  h1 { font-size:1.35rem; margin:0 0 1rem; }
+  h1 { font-size:1.35rem; margin:0; }
+  .head { display:flex; align-items:center; justify-content:space-between;
+          gap:.5rem; margin-bottom:1rem; }
+  .icon { display:flex; align-items:center; justify-content:center;
+          width:2.75rem; height:2.75rem; padding:0; border:0; background:none;
+          color:var(--mut); cursor:pointer; }
+  .icon:hover { color:var(--fg); }
+  dialog { border:0; border-radius:.75rem; padding:1.25rem; max-width:20rem;
+           background:var(--bg); color:var(--fg); box-shadow:0 10px 40px rgba(0,0,0,.3); }
+  dialog::backdrop { background:rgba(0,0,0,.45); }
+  dialog h2 { font-size:1.05rem; margin:0 0 .9rem; }
+  dialog .go { margin-top:1.1rem; width:100%; }
   label { display:block; font-size:.85rem; color:var(--mut); margin-bottom:.2rem; }
   input, select, button { font:inherit; color:var(--fg); background:var(--bg);
          border:1px solid var(--line); border-radius:.5rem; padding:.55rem .6rem;
@@ -33,7 +44,9 @@
   .row > div { flex:1 1 8rem; min-width:0; }
   /* size these to their content: an 8rem basis forced all three onto two rows
      at phone width, costing 79px of the screen the answers want */
+  .settings { align-items:flex-end; }
   .settings > div { flex:0 1 auto; }
+  .settings > .go { flex:0 0 auto; margin-left:auto; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
   .clearable { position:relative; }
   .clearable input { padding-right:3rem; }
@@ -61,7 +74,16 @@
 </head>
 <body>
 
-<h1>Anagram Solver</h1>
+<header class="head">
+  <h1>Anagram Solver</h1>
+  <button type="button" class="icon" id="settings" aria-label="Settings">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+         stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"/>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+    </svg>
+  </button>
+</header>
 
 <form id="f">
   <div class="row">
@@ -100,21 +122,24 @@
       <select id="sort">
         <option value="az">A–Z</option>
         <option value="za">Z–A</option>
-        <option value="long">Longest word first</option>
+        <option value="long">Longest</option>
       </select>
     </div>
-    <div>
-      <label for="limit">Time limit</label>
-      <select id="limit">
-        <option value="6">6 s</option>
-        <option value="12" selected>12 s</option>
-        <option value="30">30 s</option>
-      </select>
-    </div>
+    <button class="go" id="go" type="submit" disabled>Loading dictionary…</button>
   </div>
-
-  <button class="go" id="go" type="submit" disabled>Loading dictionary…</button>
 </form>
+
+<dialog id="settingsDlg">
+  <h2>Settings</h2>
+  <label for="limit">Time limit</label>
+  <select id="limit">
+    <option value="6">6 s</option>
+    <option value="12" selected>12 s</option>
+    <option value="30">30 s</option>
+  </select>
+  <p class="hint">How long to search before giving up on a long phrase.</p>
+  <button type="button" class="go" id="settingsDone">Done</button>
+</dialog>
 
 <div id="status"></div>
 <div id="out"></div>
@@ -319,6 +344,10 @@ function revealMore() {
 }
 
 $('more').addEventListener('click', revealMore);
+
+// showModal() gives Esc, the backdrop and focus trapping for free
+$('settings').addEventListener('click', () => $('settingsDlg').showModal());
+$('settingsDone').addEventListener('click', () => $('settingsDlg').close());
 
 function clearResults() {
   found = []; shown = 0;
