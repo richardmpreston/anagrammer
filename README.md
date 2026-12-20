@@ -21,6 +21,12 @@ Type a word or phrase and press Solve. Options:
   appear 200 at a time — rendering all 5,000 made the page 129 screens tall
   on a phone.
 
+Answers sit on a cream tile set in Charter, borrowing the palette and the
+serif from the home-screen icon; Charter ships with iOS and macOS, so the
+page still opens instantly offline. The tile is laid out in columns whose
+width follows the longest answer, so single words tile up several abreast
+while long phrases keep a column each instead of wrapping mid-answer.
+
 ## Run it
 
 Any static server will do:

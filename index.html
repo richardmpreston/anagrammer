@@ -12,12 +12,15 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <style>
   :root { color-scheme: light dark; --bg:#fff; --fg:#111; --mut:#666; --line:#d8d8d8;
-          --accent:#0a63d6; --on-accent:#fff; --panel:#f6f6f6; }
+          --accent:#0a63d6; --on-accent:#fff; --panel:#f6f6f6;
+          /* the tile the icon is made of: answers sit on it */
+          --tile:#fdf6e3; --on-tile:#12233d; --tile-line:#e4d9bd; }
   @media (prefers-color-scheme: dark) {
     /* the dark accent is light, so it takes dark text: white on it is 2.7:1,
        under the 4.5:1 WCAG AA floor. #10233f on #5c9dff is 5.8:1. */
     :root { --bg:#15161a; --fg:#e9e9ea; --mut:#9a9aa0; --line:#33343b;
-            --accent:#5c9dff; --on-accent:#10233f; --panel:#1e1f25; }
+            --accent:#5c9dff; --on-accent:#10233f; --panel:#1e1f25;
+            --tile:#231f18; --on-tile:#f3e8cd; --tile-line:#3b3528; }
   }
   * { box-sizing: border-box; }
   /* insets matter in standalone mode, where the page runs under the status bar */
@@ -26,7 +29,9 @@
                  3rem max(1rem, env(safe-area-inset-left));
          font:16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
          max-width:44rem; margin-inline:auto; }
-  h1 { font-size:1.35rem; margin:0; }
+  /* Charter ships on iOS and macOS, so the serif costs no download and the app
+     still opens offline. Georgia carries it elsewhere. */
+  h1 { font:600 1.5rem/1.1 Charter, "Iowan Old Style", Georgia, serif; margin:0; }
   .head { display:flex; align-items:center; justify-content:space-between;
           gap:.5rem; margin-bottom:1rem; }
   .icon { display:flex; align-items:center; justify-content:center;
@@ -43,6 +48,8 @@
          border:1px solid var(--line); border-radius:.5rem; padding:.55rem .6rem;
          min-height:2.75rem; } /* 44px: Apple's minimum touch target */
   input { width:100%; }
+  /* the two text fields lead; the pickers are flat so they do not compete */
+  select { border-color:transparent; background:var(--panel); }
   input[type=text] { font-variant-ligatures:none; }
   .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:.85rem; }
   .row > div { flex:1 1 8rem; min-width:0; }
@@ -68,10 +75,14 @@
           background:var(--bg); cursor:pointer; }
   .more[hidden] { display:none; }
   #status { margin:1rem 0 .5rem; font-size:.9rem; color:var(--mut); min-height:1.4em; }
-  #out { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9rem;
-         white-space:pre-wrap; word-break:break-word; background:var(--panel);
-         border:1px solid var(--line); border-radius:.5rem; padding:.75rem; }
-  #out:empty { display:none; }
+  #out { font:1rem/1.5 Charter, "Iowan Old Style", Georgia, serif;
+         word-break:break-word; background:var(--tile); color:var(--on-tile);
+         border:1px solid var(--tile-line); border-radius:.75rem; padding:.85rem 1rem;
+         column-width:8.5rem; column-gap:1.5rem; }
+  #out > div { break-inside:avoid; }
+  /* the tile is there before the first search, so nothing jumps when answers land */
+  #out:empty { column-width:auto; } /* a sentence must not flow into columns */
+  #out:empty::before { content:"Answers appear here. Spaces are ignored, and the word list includes names."; color:var(--mut); }
   .warn { color:#c2410c; font-weight:600; }           /* something went wrong */
   .note { color:var(--fg); font-weight:600; }         /* just worth noticing */
   @media (prefers-color-scheme: dark) { .warn { color:#fb923c; } }
@@ -338,12 +349,22 @@ let found = [], shown = 0;
 function showSolutions(sols) {
   found = sols;
   shown = 0;
+  // Let the longest answer set the column width, so single words tile up two or
+  // three abreast while long phrases get a column to themselves instead of
+  // wrapping in the middle. The browser fits as many such columns as it can.
+  const longest = found.reduce((m, w) => Math.max(m, w.length), 0);
+  $('out').style.columnWidth = Math.max(8.5, longest * 0.55) + 'rem';
   revealMore();
 }
 
 function revealMore() {
   shown = Math.min(shown + CHUNK, found.length);
-  $('out').textContent = found.slice(0, shown).join('\n');
+  // one element per answer so a column break never lands inside one
+  $('out').replaceChildren(...found.slice(0, shown).map(w => {
+    const d = document.createElement('div');
+    d.textContent = w;
+    return d;
+  }));
   const left = found.length - shown;
   $('more').hidden = left === 0;
   $('more').textContent =
@@ -359,6 +380,7 @@ $('settingsDone').addEventListener('click', () => $('settingsDlg').close());
 function clearResults() {
   found = []; shown = 0;
   $('out').textContent = '';
+  $('out').style.columnWidth = ''; // else the inline width beats #out:empty
   $('more').hidden = true;
 }
 
