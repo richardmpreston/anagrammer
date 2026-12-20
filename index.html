@@ -302,7 +302,18 @@ function sortSolutions(sols, mode) {
 
 // one button clears both fields; visible whenever either has something in it
 const toggleClear = () => { $('clear').hidden = !($('phrase').value || $('pattern').value); };
-$('phrase').addEventListener('input', toggleClear);
+// spaces carry no meaning in the phrase, so strip them as they are typed.
+// NOT done to the pattern field, where a space is a deliberate unknown letter.
+$('phrase').addEventListener('input', () => {
+  const el = $('phrase');
+  if (/\s/.test(el.value)) {
+    const caret = el.selectionStart;
+    const dropped = caret - el.value.slice(0, caret).replace(/\s/g, '').length;
+    el.value = el.value.replace(/\s/g, '');
+    el.setSelectionRange(caret - dropped, caret - dropped); // else the caret jumps to the end
+  }
+  toggleClear();
+});
 $('pattern').addEventListener('input', toggleClear);
 $('clear').addEventListener('click', () => {
   $('phrase').value = '';
