@@ -72,7 +72,8 @@
          white-space:pre-wrap; word-break:break-word; background:var(--panel);
          border:1px solid var(--line); border-radius:.5rem; padding:.75rem; }
   #out:empty { display:none; }
-  .warn { color:#c2410c; font-weight:600; }
+  .warn { color:#c2410c; font-weight:600; }           /* something went wrong */
+  .note { color:var(--fg); font-weight:600; }         /* just worth noticing */
   @media (prefers-color-scheme: dark) { .warn { color:#fb923c; } }
 </style>
 </head>
@@ -323,8 +324,8 @@ worker.onmessage = ({ data }) => {
   const sols = sortSolutions(data.solutions, $('sort').value);
   const secs = (data.ms / 1000).toFixed(2);
   let msg = `${sols.length.toLocaleString()} solution${sols.length === 1 ? '' : 's'} in ${secs}s`;
-  if (data.capped) msg += ` — <span class="warn">stopped at the ${sols.length.toLocaleString()} limit</span>`;
-  if (data.timedOut) msg += ` — <span class="warn">time limit exceeded</span>`;
+  if (data.capped) msg += ` — <span class="note">stopped at the ${sols.length.toLocaleString()} limit</span>`;
+  if (data.timedOut) msg += ` — <span class="note">time limit reached</span>`;
   $('status').innerHTML = msg;
   showSolutions(sols);
 };
