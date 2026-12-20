@@ -17,7 +17,8 @@ Type a word or phrase and press Solve. Options:
   explodes; 4 will usually hit the time limit on a long phrase.
 - **Sort** — A–Z, Z–A, or longest word first.
 - **Time limit** — searching stops here and says so, as does the
-  5,000-solution cap.
+  5,000-solution cap. Results appear 200 at a time — rendering all 5,000 made
+  the page 129 screens tall on a phone.
 
 ## Run it
 

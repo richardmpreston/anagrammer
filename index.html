@@ -25,17 +25,21 @@
   h1 { font-size:1.35rem; margin:0 0 1rem; }
   label { display:block; font-size:.85rem; color:var(--mut); margin-bottom:.2rem; }
   input, select, button { font:inherit; color:var(--fg); background:var(--bg);
-         border:1px solid var(--line); border-radius:.5rem; padding:.55rem .6rem; }
+         border:1px solid var(--line); border-radius:.5rem; padding:.55rem .6rem;
+         min-height:2.75rem; } /* 44px: Apple's minimum touch target */
   input { width:100%; }
   input[type=text] { font-variant-ligatures:none; }
   .row { display:flex; gap:.75rem; flex-wrap:wrap; margin-bottom:.85rem; }
   .row > div { flex:1 1 8rem; min-width:0; }
+  /* size these to their content: an 8rem basis forced all three onto two rows
+     at phone width, costing 79px of the screen the answers want */
+  .settings > div { flex:0 1 auto; }
   .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.08em; }
   .clearable { position:relative; }
-  .clearable input { padding-right:2.5rem; }
-  .clear { position:absolute; right:.3rem; top:50%; transform:translateY(-50%);
+  .clearable input { padding-right:3rem; }
+  .clear { position:absolute; right:.15rem; top:50%; transform:translateY(-50%);
            display:flex; align-items:center; justify-content:center;
-           width:2rem; height:2rem; padding:0; border:0; border-radius:50%;
+           width:2.75rem; height:2.75rem; min-height:0; padding:0; border:0; border-radius:50%;
            background:none; color:var(--mut); cursor:pointer; }
   .clear:hover { color:var(--fg); }
   .clear[hidden] { display:none; }
@@ -43,6 +47,9 @@
               padding:.6rem 1.4rem; cursor:pointer; }
   button.go:disabled { opacity:.55; cursor:default; }
   .hint { font-size:.8rem; color:var(--mut); margin:.25rem 0 0; }
+  .more { display:block; width:100%; margin-top:.6rem; color:var(--accent);
+          background:var(--bg); cursor:pointer; }
+  .more[hidden] { display:none; }
   #status { margin:1rem 0 .5rem; font-size:.9rem; color:var(--mut); min-height:1.4em; }
   #out { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size:.9rem;
          white-space:pre-wrap; word-break:break-word; background:var(--panel);
@@ -81,7 +88,7 @@
     </div>
   </div>
 
-  <div class="row">
+  <div class="row settings">
     <div>
       <label for="maxWords">Max words</label>
       <select id="maxWords">
@@ -111,6 +118,7 @@
 
 <div id="status"></div>
 <div id="out"></div>
+<button type="button" id="more" class="more" hidden></button>
 
 <p class="hint" style="margin-top:1.5rem">
   Word list built from <a href="https://wordlist.aspell.net">SCOWL/ESDB</a> size 80,
@@ -277,7 +285,7 @@ worker.onmessage = ({ data }) => {
 
   if (data.patMismatch !== undefined) {
     $('status').innerHTML = `<span class="warn">Checking letters must be ${data.patMismatch} characters long.</span>`;
-    $('out').textContent = '';
+    clearResults();
     return;
   }
 
@@ -287,8 +295,36 @@ worker.onmessage = ({ data }) => {
   if (data.capped) msg += ` — <span class="warn">stopped at the ${sols.length.toLocaleString()} limit</span>`;
   if (data.timedOut) msg += ` — <span class="warn">time limit exceeded</span>`;
   $('status').innerHTML = msg;
-  $('out').textContent = sols.join('\n');
+  showSolutions(sols);
 };
+
+// Rendering every solution made the page 129 screens tall on a phone, and nobody
+// reads past the first screenful. Reveal a chunk at a time instead.
+const CHUNK = 200;
+let found = [], shown = 0;
+
+function showSolutions(sols) {
+  found = sols;
+  shown = 0;
+  revealMore();
+}
+
+function revealMore() {
+  shown = Math.min(shown + CHUNK, found.length);
+  $('out').textContent = found.slice(0, shown).join('\n');
+  const left = found.length - shown;
+  $('more').hidden = left === 0;
+  $('more').textContent =
+    `Show ${Math.min(CHUNK, left).toLocaleString()} more (${left.toLocaleString()} left)`;
+}
+
+$('more').addEventListener('click', revealMore);
+
+function clearResults() {
+  found = []; shown = 0;
+  $('out').textContent = '';
+  $('more').hidden = true;
+}
 
 function sortSolutions(sols, mode) {
   if (mode === 'az') return sols.sort();
@@ -330,7 +366,7 @@ $('f').addEventListener('submit', (e) => {
   document.activeElement.blur(); // iOS keeps the keyboard up otherwise, hiding the answers
 
   $('go').disabled = true;
-  $('out').textContent = '';
+  clearResults();
   started = Date.now();
   timer = setInterval(() => {
     $('status').textContent = `Solving… ${((Date.now() - started) / 1000).toFixed(1)}s`;
